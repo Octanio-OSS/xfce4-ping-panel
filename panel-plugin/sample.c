@@ -17,6 +17,7 @@
  *  51 Franklin Street, Fifth Floor, Boston, MA 02110-1301 USA.
  */
 
+#include <stdio.h>
 #ifdef HAVE_STRING_H
 #include <string.h>
 #endif
@@ -27,6 +28,10 @@
 
 #include "sample.h"
 #include "sample-dialogs.h"
+
+
+#include <stdio.h>
+#include <stdlib.h>
 
 /* default settings */
 #define DEFAULT_SETTING1 NULL
@@ -128,15 +133,11 @@ sample_read (SamplePlugin *sample)
 
 
 static SamplePlugin *
-sample_new (XfcePanelPlugin *plugin)
+sample_new (XfcePanelPlugin *plugin, char* ping)
 {
   SamplePlugin   *sample;
   GtkOrientation  orientation;
-  GtkWidget      *label;
-
-  /* allocate memory for the plugin structure */
-  sample = g_slice_new0 (SamplePlugin);
-
+  sample = g_slice_new0(SamplePlugin);
   /* pointer to plugin */
   sample->plugin = plugin;
 
@@ -153,17 +154,18 @@ sample_new (XfcePanelPlugin *plugin)
   sample->hvbox = gtk_box_new (orientation, 2);
   gtk_widget_show (sample->hvbox);
   gtk_container_add (GTK_CONTAINER (sample->ebox), sample->hvbox);
+  sample->label = gtk_label_new(_(ping));
 
-  /* some sample widgets */
-  label = gtk_label_new (_("Sample"));
-  gtk_widget_show (label);
-  gtk_box_pack_start (GTK_BOX (sample->hvbox), label, FALSE, FALSE, 0);
+gtk_widget_show(sample->label);
 
-  label = gtk_label_new (_("Plugin"));
-  gtk_widget_show (label);
-  gtk_box_pack_start (GTK_BOX (sample->hvbox), label, FALSE, FALSE, 0);
-
-  return sample;
+gtk_box_pack_start(
+    GTK_BOX(sample->hvbox),
+    sample->label,
+    FALSE,
+    FALSE,
+    0
+);
+   return sample;
 }
 
 
@@ -224,6 +226,59 @@ sample_size_changed (XfcePanelPlugin *plugin,
 }
 
 
+char* get_ping_ms(const char* host) {
+    static char result[64];
+    char command[256];
+    char buffer[1024];
+
+    snprintf(command, sizeof(command),
+             "ping -c 1 -W 1 %s 2>/dev/null", host);
+
+    FILE* fp = popen(command, "r");
+
+    if (!fp) {
+        strcpy(result, "error");
+        return result;
+    }
+
+    while (fgets(buffer, sizeof(buffer), fp)) {
+        char* ptr = strstr(buffer, "time=");
+
+        if (ptr) {
+            float ms;
+
+            sscanf(ptr, "time=%f", &ms);
+
+            snprintf(result, sizeof(result), "%.2f ms", ms);
+
+            pclose(fp);
+            return result;
+        }
+    }
+
+    pclose(fp);
+
+    strcpy(result, "error");
+    return result;
+}
+
+static gboolean
+update_ping(gpointer data)
+{
+    SamplePlugin *sample = data;
+
+    char *ping = get_ping_ms("8.8.8.8");
+
+    gtk_label_set_text(
+        GTK_LABEL(sample->label),
+        ping
+    );
+
+    return TRUE;
+}
+
+
+
 
 static void
 sample_construct (XfcePanelPlugin *plugin)
@@ -234,7 +289,8 @@ sample_construct (XfcePanelPlugin *plugin)
   xfce_textdomain(GETTEXT_PACKAGE, PACKAGE_LOCALE_DIR, "UTF-8");
 
   /* create the plugin */
-  sample = sample_new (plugin);
+  sample = sample_new (plugin,get_ping_ms("8.8.8.8"));
+  g_timeout_add(1000, update_ping, sample);
 
   /* add the ebox to the panel */
   gtk_container_add (GTK_CONTAINER (plugin), sample->ebox);

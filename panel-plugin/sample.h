@@ -20,6 +20,7 @@
 #ifndef __SAMPLE_H__
 #define __SAMPLE_H__
 
+#include "gtk/gtk.h"
 G_BEGIN_DECLS
 
 /* plugin structure */
@@ -39,6 +40,7 @@ typedef struct
     gboolean         setting3;
 }
 SamplePlugin;
+
 
 
 
